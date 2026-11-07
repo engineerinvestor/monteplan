@@ -1,5 +1,50 @@
 # Changelog
 
+## v0.9
+
+### New Features
+- Plans that start in retirement: `retirement_age` at or below `current_age` is valid. Withdrawals begin in the first month and contributions stop unless `income_end_age` is later than `current_age`. The age rule is now `end_age > max(current_age, retirement_age)`.
+- `PlanConfig.surplus_income`: `"invest"` deposits guaranteed income above the spending need into the first taxable account, for part-time work or a household where one person still earns. The default `"spend"` keeps the previous behavior.
+- `PlanConfig.starts_retired` and `SimulationResult.retirement_step`, so callers no longer compute `(retirement_age - current_age) * 12`.
+- CLI and Streamlit app support plans that start in retirement; the Plan Setup page has a checkbox for investing surplus income.
+- Case study: [Already Retired, One Partner Still Working](case-studies/already-retired-and-phased.md).
+
+### Behavior Changes
+- A guaranteed income stream already in payment (`start_age` at or below `current_age`) takes `monthly_amount` as today's payment, with COLA accruing from the simulation start. Previously the months since `start_age` were compounded in.
+- A spending change dated at or before `current_age` is ignored as already reflected in `monthly_spending`. Previously it applied for the whole run.
+- Sensitivity: the Retirement Age sweep now moves `income_end_age` with `retirement_age` (unless set separately), so contributions stop at the swept age. Retirement Age sensitivity results change as a result.
+- 2D sensitivity grid points that form an invalid plan, or whose run fails, are NaN instead of 0% or 100%.
+
+### Improvements
+- Under `tax_model="us_federal"`, a plan that starts past RMD age takes its first-year RMD.
+- Metric helpers (`compute_metrics`, `ruin_by_age`, `spending_volatility`) treat a negative retirement step as the start and never read an empty slice as success.
+- Plan Setup keeps spending changes when saving.
+
+Results for plans that were valid in 0.8 are unchanged; `config_hash` changes because of the new field.
+
+### Known Limitations
+- RMDs are not enforced under the default flat tax model.
+- Guardrails sets its first withdrawal from wealth at the simulation start, which is early for a plan still saving.
+- A positive discrete event on a portfolio with a zero balance is lost.
+
+## v0.8
+
+### New Features
+- `PlanConfig.spending_changes`: step changes to retirement spending by age (e.g. 0.75 after a spouse dies). Steps compound and apply under every spending policy.
+
+## v0.7
+
+### New Features
+- `GuaranteedIncomeStream.cpi_indexed`: indexed streams track simulated CPI with `cola_rate` as growth above it; non-indexed streams are fixed nominal payments that grow only by `cola_rate`.
+- Terminal wealth reported in today's dollars (`terminal_wealth_real_percentiles`) alongside the nominal figures, plus the per-path `terminal_inflation` factor.
+
+## v0.6
+
+### New Features
+- Six-asset globally diversified default market (US, ex-US developed and emerging stocks and bonds); `us_only_market()` keeps the two-asset market.
+- `build_global_weights()` helper and an aggregate vs. Treasury bond selector.
+- `CITATION.cff` for academic citation.
+
 ## v0.5
 
 ### New Features

@@ -32,6 +32,7 @@ The sensitivity engine automatically builds a registry of perturbable parameters
 - **Per-asset volatilities** (e.g., `vol_US Stocks`)
 - **Inflation mean and volatility**
 - **Monthly spending**
+- **Retirement age** (±2 years; `income_end_age` moves with it unless it was set separately; not offered for a plan that starts in retirement, where moving a past age changes nothing)
 - **Per-account annual contributions**
 - **Investment fees** (expense ratio, AUM fee, advisory fee)
 
@@ -66,11 +67,14 @@ heatmap = run_2d_sensitivity(
     y_steps=5,
 )
 
-# heatmap.success_grid is a 2D list of success probabilities
+# heatmap.success_grid is a 2D list of success percentages, NaN where a grid
+# point forms an invalid plan (e.g. retirement_age at or past end_age)
 print(f"Grid shape: {len(heatmap.y_values)}x{len(heatmap.x_values)}")
 ```
 
 ### Interpreting Results
+
+Grid points whose parameters form an invalid plan, and runs that fail, are NaN rather than 0% or 100%, so they show as gaps.
 
 The heatmap reveals interactions that OAT analysis misses. For example, lower spending combined with higher stock returns might compound to give much higher success rates than either change alone.
 

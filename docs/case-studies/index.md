@@ -23,3 +23,7 @@ Pat, 60, nearing traditional retirement with $700K and Social Security. Examines
 ### [Guardrails vs Constant Spending](guardrails-vs-constant.md)
 
 A head-to-head comparison of the two most popular spending strategies. When do guardrails justify their added complexity?
+
+### [Already Retired, One Partner Still Working](already-retired-and-phased.md)
+
+Robin retired three years ago and already draws Social Security; Sam still works for three more years. How to model a plan that starts in retirement, benefits already in payment, and pay that exceeds spending.
