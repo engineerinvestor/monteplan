@@ -54,7 +54,7 @@ def run_simulation(
     result = simulate(plan, market, policies, sim_config_with_paths)
 
     # Compute additional metrics from raw paths
-    retirement_step = (plan.retirement_age - plan.current_age) * 12
+    retirement_step = result.retirement_step
     drawdown_stats = {}
     ruin_ages: list[float] = []
     ruin_fracs: list[float] = []
@@ -141,7 +141,13 @@ with st.expander("Current Configuration"):
     col1, col2, col3 = st.columns(3)
     with col1:
         st.markdown("**Plan**")
-        st.write(f"Ages: {plan.current_age} → {plan.retirement_age} → {plan.end_age}")
+        if plan.starts_retired:
+            st.write(
+                f"Ages: {plan.current_age} → {plan.end_age} "
+                f"(already retired, from {plan.retirement_age})"
+            )
+        else:
+            st.write(f"Ages: {plan.current_age} → {plan.retirement_age} → {plan.end_age}")
         st.write(f"Monthly Spending: ${plan.monthly_spending:,.0f}")
         st.write(f"Monthly Income: ${plan.monthly_income:,.0f}")
         st.write(f"Accounts: {len(plan.accounts)}")

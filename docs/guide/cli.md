@@ -98,4 +98,7 @@ Terminal wealth percentiles:
   p95: $4,567,890
 ```
 
+A plan that starts in retirement (`retirement_age` at or below `current_age`) prints its
+ages as `Plan: age 70 → 95 (already retired, from 65)`.
+
 When `--output` is specified, a JSON file is written with summary metrics.

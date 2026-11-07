@@ -48,8 +48,16 @@ def wealth_band_colors(hex_color: str) -> dict[str, str]:
     }
 
 
-def add_retirement_vline(fig: go.Figure, age: int | float) -> None:
-    """Add a styled retirement vertical line annotation."""
+def add_retirement_vline(
+    fig: go.Figure, age: int | float, current_age: int | float | None = None
+) -> None:
+    """Add a styled retirement vertical line annotation.
+
+    Skipped when the plan starts in retirement (``age`` at or below ``current_age``):
+    a line left of the data would stretch the x-axis and mark nothing.
+    """
+    if current_age is not None and age <= current_age:
+        return
     fig.add_vline(
         x=age,
         line_dash="dash",

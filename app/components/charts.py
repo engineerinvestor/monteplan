@@ -86,7 +86,7 @@ def fan_chart(result: SimulationResult) -> go.Figure:
             )
         )
 
-    add_retirement_vline(fig, result.plan.retirement_age)
+    add_retirement_vline(fig, result.plan.retirement_age, result.plan.current_age)
     add_zero_wealth_hline(fig)
 
     fig.update_layout(
@@ -170,7 +170,7 @@ def spending_fan_chart(
             )
         )
 
-    add_retirement_vline(fig, retirement_age)
+    add_retirement_vline(fig, retirement_age, current_age)
     add_zero_wealth_hline(fig)
 
     fig.update_layout(
@@ -240,7 +240,7 @@ def overlay_fan_chart(
     # Retirement line from first scenario
     if scenarios:
         first = next(iter(scenarios.values()))
-        add_retirement_vline(fig, first["plan_retirement_age"])
+        add_retirement_vline(fig, first["plan_retirement_age"], first["plan_current_age"])
 
     fig.update_layout(
         title="Scenario Comparison - Portfolio Value Over Time",
@@ -559,7 +559,7 @@ def spaghetti_chart(
             )
         )
 
-    add_retirement_vline(fig, retirement_age)
+    add_retirement_vline(fig, retirement_age, current_age)
     add_zero_wealth_hline(fig)
 
     fig.update_layout(

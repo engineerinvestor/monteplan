@@ -59,7 +59,8 @@ for i in range(n_assets):
     default_params.append(f"{market.assets[i].name} Volatility")
 default_params.append("Inflation Rate")
 default_params.append("Monthly Spending")
-default_params.append("Retirement Age")
+if not plan.starts_retired:
+    default_params.append("Retirement Age")
 for acct in plan.accounts:
     if acct.annual_contribution > 0:
         default_params.append(f"{acct.account_type.title()} Contribution")

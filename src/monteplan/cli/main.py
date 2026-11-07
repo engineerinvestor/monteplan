@@ -62,7 +62,13 @@ def run(
         sim_config = sim_config.model_copy(update={"seed": seed})
 
     click.echo(f"Running simulation: {sim_config.n_paths} paths, seed={sim_config.seed}")
-    click.echo(f"Plan: age {plan.current_age} → {plan.retirement_age} → {plan.end_age}")
+    if plan.starts_retired:
+        click.echo(
+            f"Plan: age {plan.current_age} → {plan.end_age} "
+            f"(already retired, from {plan.retirement_age})"
+        )
+    else:
+        click.echo(f"Plan: age {plan.current_age} → {plan.retirement_age} → {plan.end_age}")
 
     result = simulate(plan, market, policies, sim_config)
 

@@ -71,6 +71,15 @@ class TestFanChart:
         fig = fan_chart(result)  # type: ignore[arg-type]
         assert len(fig.data) == 3
 
+    def test_retirement_line_drawn_for_future_retirement(self) -> None:
+        fig = fan_chart(_MockResult())  # type: ignore[arg-type]
+        assert any(shape.x0 == 65 for shape in fig.layout.shapes)
+
+    def test_skips_retirement_line_when_already_retired(self) -> None:
+        result = _MockResult(plan=_MockPlan(current_age=70, retirement_age=65, end_age=95))
+        fig = fan_chart(result)  # type: ignore[arg-type]
+        assert not any(shape.x0 == 65 for shape in fig.layout.shapes)
+
 
 class TestSpendingFanChart:
     def test_returns_figure(self) -> None:

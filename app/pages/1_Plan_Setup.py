@@ -22,11 +22,16 @@ with col1:
     current_age = st.number_input("Current Age", min_value=18, max_value=100, value=plan.current_age)
 with col2:
     retirement_age = st.number_input(
-        "Retirement Age", min_value=current_age + 1, max_value=100, value=max(plan.retirement_age, current_age + 1)
+        "Retirement Age",
+        min_value=18,
+        max_value=100,
+        value=plan.retirement_age,
+        help="At or below current age if already retired: withdrawals start in the first month.",
     )
 with col3:
+    min_end_age = max(current_age, retirement_age) + 1
     end_age = st.number_input(
-        "Plan End Age", min_value=retirement_age + 1, max_value=120, value=max(plan.end_age, retirement_age + 1)
+        "Plan End Age", min_value=min_end_age, max_value=120, value=max(plan.end_age, min_end_age)
     )
 
 st.subheader("Income & Spending")
@@ -51,9 +56,10 @@ with col3:
 
 income_end_age = st.number_input(
     "Income End Age",
-    min_value=current_age,
+    min_value=18,
     max_value=end_age,
     value=min(plan.income_end_age or retirement_age, end_age),
+    help="Contributions stop at this age. Later than current age keeps them going while retired.",
 )
 
 st.subheader("Accounts")
@@ -125,6 +131,15 @@ for i in range(int(n_gi)):
         ))
 
 # Discrete Events
+invest_surplus = st.checkbox(
+    "Invest guaranteed income above spending",
+    value=plan.surplus_income == "invest",
+    help=(
+        "For part-time work or a spouse who still earns: income above the spending need is "
+        "deposited into the first taxable account instead of being treated as spent."
+    ),
+)
+
 st.subheader("Discrete Events")
 st.caption("One-time financial events (e.g. home purchase, inheritance, Social Security start)")
 
@@ -169,6 +184,8 @@ if st.button("Save Plan", type="primary"):
             income_growth_rate=income_growth_rate / 100,
             discrete_events=events,
             guaranteed_income=gi_streams,
+            spending_changes=plan.spending_changes,
+            surplus_income="invest" if invest_surplus else "spend",
         )
         st.session_state["plan"] = new_plan
         st.success("Plan saved!")
