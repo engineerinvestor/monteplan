@@ -26,6 +26,23 @@ def apply_contributions(
             state.positions[:, i, :] += contrib * growth_factor * target_weights
 
 
+def deposit(
+    state: SimulationState,
+    account_idx: int,
+    amounts: np.ndarray,
+    target_weights: np.ndarray,
+) -> None:
+    """Add a per-path amount to one account, allocated by target weights.
+
+    Args:
+        state: Current simulation state (positions will be mutated).
+        account_idx: Index of the receiving account.
+        amounts: (n_paths,) dollars to add on each path.
+        target_weights: (n_assets,) target asset allocation weights.
+    """
+    state.positions[:, account_idx, :] += amounts[:, np.newaxis] * target_weights[np.newaxis, :]
+
+
 def compute_monthly_contributions(annual_contributions: list[float]) -> list[float]:
     """Convert annual contributions to monthly amounts."""
     return [c / 12.0 for c in annual_contributions]

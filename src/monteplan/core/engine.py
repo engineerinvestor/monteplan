@@ -24,7 +24,11 @@ from monteplan.models.returns.bootstrap import HistoricalBootstrapReturns
 from monteplan.models.returns.mvn import MultivariateNormalReturns, StudentTReturns
 from monteplan.models.returns.regime_switching import RegimeSwitchingReturns
 from monteplan.models.stress import apply_stress_scenarios
-from monteplan.policies.contributions import apply_contributions, compute_monthly_contributions
+from monteplan.policies.contributions import (
+    apply_contributions,
+    compute_monthly_contributions,
+    deposit,
+)
 from monteplan.policies.rebalancing import rebalance_if_drifted, rebalance_to_targets
 from monteplan.policies.spending.constant_real import ConstantRealSpending
 from monteplan.policies.spending.floor_ceiling import FloorCeilingSpending
@@ -187,6 +191,12 @@ def simulate(
         for i, acct_type in enumerate(account_types):
             if acct_type == "traditional":
                 state.prior_year_traditional_balance += state.balances[:, i]
+
+    # With surplus_income="invest", income above the spending need goes to the first
+    # taxable account (the schema guarantees one exists).
+    surplus_account_idx: int | None = (
+        account_types.index("taxable") if plan.surplus_income == "invest" else None
+    )
 
     # Prepare policies
     monthly_contributions = compute_monthly_contributions(
@@ -367,6 +377,8 @@ def simulate(
 
             # Record total spending (before GI offset, for time series)
             spending_history[:, t] = spending_need
+            gross_need = spending_need
+            gi_total: npt.NDArray[np.floating[Any]] | float = 0.0
 
             # Subtract guaranteed income streams from spending need
             for gi_start, gi_end, gi_amount, gi_cola, gi_indexed, gi_cola_start in gi_streams:
@@ -382,6 +394,14 @@ def simulate(
                     else:
                         gi_nominal = gi_amount * cola_factor
                     spending_need = np.maximum(spending_need - gi_nominal, 0.0)
+                    if surplus_account_idx is not None:
+                        gi_total = gi_total + gi_nominal
+
+            # Income above the gross need is invested, never on a depleted path: ruin is
+            # final, as it is for withdrawals.
+            if surplus_account_idx is not None:
+                surplus = np.where(state.is_depleted, 0.0, np.maximum(gi_total - gross_need, 0.0))
+                deposit(state, surplus_account_idx, surplus, current_weights)
 
             # Only withdraw for non-depleted paths
             spending_need = np.where(state.is_depleted, 0.0, spending_need)

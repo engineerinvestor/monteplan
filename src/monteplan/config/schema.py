@@ -208,6 +208,17 @@ class PlanConfig(BaseModel):
         default_factory=list,
         description="Step changes to retirement spending by age (e.g. after a death)",
     )
+    surplus_income: Literal["spend", "invest"] = Field(
+        default="spend",
+        description=(
+            "What happens to guaranteed income above the spending need in retirement. "
+            "'spend': it is not saved (the default). 'invest': it is deposited into the "
+            "first taxable account at the target allocation, as when part-time pay or a "
+            "spouse's salary exceeds spending. 'invest' requires a taxable account; a zero "
+            "balance is fine. Income that arrives before retirement_age is not counted in "
+            "either mode: contributions represent saving before retirement."
+        ),
+    )
 
     @model_validator(mode="after")
     def _validate_ages(self) -> PlanConfig:
@@ -219,6 +230,17 @@ class PlanConfig(BaseModel):
             self.income_end_age = self.retirement_age
         if self.income_end_age > self.end_age:
             raise ValueError("income_end_age must not exceed end_age")
+        return self
+
+    @model_validator(mode="after")
+    def _validate_surplus_income(self) -> PlanConfig:
+        if self.surplus_income == "invest" and not any(
+            a.account_type == "taxable" for a in self.accounts
+        ):
+            raise ValueError(
+                "surplus_income='invest' needs a taxable account to deposit into; "
+                "add one (a zero balance is fine)"
+            )
         return self
 
     @property
