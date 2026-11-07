@@ -180,6 +180,13 @@ def simulate(
     account_types: list[str] = [a.account_type for a in plan.accounts]
     state = SimulationState.initialize(n_paths, initial_balances, account_types, weights)
     state.initial_portfolio_value = state.total_wealth.copy()
+    # A plan that starts past RMD age owes an RMD in its first December, computed on the
+    # balance it started with. The us_federal year-end block keeps this current after
+    # that; the flat model never refreshes it, so it is seeded only for us_federal.
+    if policies.tax_model == "us_federal":
+        for i, acct_type in enumerate(account_types):
+            if acct_type == "traditional":
+                state.prior_year_traditional_balance += state.balances[:, i]
 
     # Prepare policies
     monthly_contributions = compute_monthly_contributions(

@@ -90,3 +90,26 @@ class TestRMDEngineIntegration:
         # With RMDs + taxes, should be noticeably lower
         median_terminal = float(np.median(result.all_paths[:, -1]))
         assert median_terminal < 1_900_000  # RMDs + taxes took a chunk
+
+    def test_rmd_in_first_year_when_starting_past_rmd_age(self) -> None:
+        """A plan that starts at 75 owes an RMD in its first December."""
+        plan = PlanConfig(
+            current_age=75,
+            retirement_age=70,
+            end_age=80,
+            accounts=[AccountConfig(account_type="traditional", balance=1_000_000)],
+            monthly_spending=100,
+        )
+        market = MarketAssumptions(
+            assets=[AssetClass(name="Stocks", weight=1.0)],
+            expected_annual_returns=[0.0],
+            annual_volatilities=[0.001],
+            correlation_matrix=[[1.0]],
+            inflation_mean=0.0,
+            inflation_vol=0.0001,
+        )
+        sim = SimulationConfig(n_paths=10, seed=42, store_paths=True)
+        result = simulate(plan, market, PolicyBundle(tax_model="us_federal"), sim)
+        assert result.all_paths is not None
+        # The age-75 divisor is 24.6, so about $40,650 must leave by month 12.
+        assert float(np.median(result.all_paths[:, 12])) < 1_000_000 - 40_000
