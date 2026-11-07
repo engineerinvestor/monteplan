@@ -1,5 +1,7 @@
 """Tests for guaranteed income streams (G6: Social Security / Pension)."""
 
+import pytest
+
 from monteplan.config.schema import (
     AccountConfig,
     AssetClass,
@@ -260,3 +262,37 @@ def test_nominal_stream_cola_offsets_matching_inflation():
     )
     terminal = _median_terminal(_covered_plan(pension), _inflation_only_market())
     assert abs(terminal - 1_000_000) < 20_000
+
+
+def _paid_since_60(stream: GuaranteedIncomeStream) -> PlanConfig:
+    """Retired at 60, simulated from 65, spending $4,000 a month."""
+    return PlanConfig(
+        current_age=65,
+        retirement_age=60,
+        end_age=70,
+        accounts=[AccountConfig(account_type="taxable", balance=500_000)],
+        monthly_spending=4000,
+        guaranteed_income=[stream],
+    )
+
+
+def _first_month_balance(plan: PlanConfig) -> float:
+    sim = SimulationConfig(n_paths=20, seed=3, store_paths=True)
+    result = simulate(plan, _zero_vol_market(), PolicyBundle(rebalancing_months=[]), sim)
+    assert result.all_paths is not None
+    return float(result.all_paths[:, 1].mean())
+
+
+def test_past_start_stream_counts_cola_from_simulation_start():
+    # A pension in payment since 60 pays $3,000 today with a 3% COLA, so the first
+    # month draws $1,000. Counting COLA from 60 would add five years of increases
+    # (about $3,480) and draw only about $520.
+    stream = GuaranteedIncomeStream(
+        name="Pension", monthly_amount=3000, start_age=60, cpi_indexed=False, cola_rate=0.03
+    )
+    assert _first_month_balance(_paid_since_60(stream)) == pytest.approx(499_000, rel=1e-5)
+
+
+def test_past_start_indexed_stream_pays_its_current_amount():
+    stream = GuaranteedIncomeStream(name="Social Security", monthly_amount=3000, start_age=62)
+    assert _first_month_balance(_paid_since_60(stream)) == pytest.approx(499_000, rel=1e-5)

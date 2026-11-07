@@ -220,19 +220,33 @@ def simulate(
         if 0 <= ev_step < n_steps:
             event_steps[ev_step] = event_steps.get(ev_step, 0.0) + ev.amount
 
-    # Pre-compute spending steps: (start step, multiplier), applied from that step on
-    spending_steps: list[tuple[int, float]] = [
-        (int(round((sc.age - plan.current_age) * 12)), sc.multiplier)
-        for sc in plan.spending_changes
-    ]
+    # Pre-compute spending steps: (start step, multiplier), applied from that step on.
+    # A change at or before current_age is already part of monthly_spending, so it is
+    # dropped rather than applied a second time.
+    spending_steps: list[tuple[int, float]] = []
+    for sc in plan.spending_changes:
+        sc_step = int(round((sc.age - plan.current_age) * 12))
+        if sc_step > 0:
+            spending_steps.append((sc_step, sc.multiplier))
 
-    # Pre-compute guaranteed income streams (start/end steps and monthly amounts)
-    gi_streams: list[tuple[int, int, float, float, bool]] = []
+    # Pre-compute guaranteed income streams: (start step, end step, monthly amount,
+    # monthly COLA, CPI-indexed, step COLA counts from). A stream already in payment at
+    # current_age quotes today's payment, so its COLA accrues from the simulation start.
+    gi_streams: list[tuple[int, int, float, float, bool, int]] = []
     for gi in plan.guaranteed_income:
         gi_start = int(round((gi.start_age - plan.current_age) * 12))
         gi_end = int(round((gi.end_age - plan.current_age) * 12)) if gi.end_age else n_steps
         gi_monthly_cola = (1.0 + gi.cola_rate) ** (1.0 / 12.0) - 1.0
-        gi_streams.append((gi_start, gi_end, gi.monthly_amount, gi_monthly_cola, gi.cpi_indexed))
+        gi_streams.append(
+            (
+                gi_start,
+                gi_end,
+                gi.monthly_amount,
+                gi_monthly_cola,
+                gi.cpi_indexed,
+                max(gi_start, 0),
+            )
+        )
 
     # Pre-compute Roth conversion window
     roth_cfg = policies.roth_conversion
@@ -348,9 +362,9 @@ def simulate(
             spending_history[:, t] = spending_need
 
             # Subtract guaranteed income streams from spending need
-            for gi_start, gi_end, gi_amount, gi_cola, gi_indexed in gi_streams:
+            for gi_start, gi_end, gi_amount, gi_cola, gi_indexed, gi_cola_start in gi_streams:
                 if gi_start <= t < gi_end:
-                    months_active = t - gi_start
+                    months_active = t - gi_cola_start
                     cola_factor = (1.0 + gi_cola) ** months_active
                     # Indexed streams track simulated CPI from today; cola_factor is
                     # then real growth on top. Non-indexed streams are fixed nominal

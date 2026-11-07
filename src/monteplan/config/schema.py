@@ -88,10 +88,16 @@ class GuaranteedIncomeStream(BaseModel):
         description=(
             "Monthly benefit. In today's dollars when cpi_indexed is True; in nominal "
             "dollars at start_age when cpi_indexed is False (the figure a pension "
-            "statement quotes)."
+            "statement quotes). For a stream already in payment (start_age at or below "
+            "current_age), the current monthly payment; its COLA accrues from the "
+            "simulation start."
         ),
     )
-    start_age: float = Field(ge=18, le=120, description="Age when payments begin")
+    start_age: float = Field(
+        ge=18,
+        le=120,
+        description="Age when payments begin; may be in the past for a stream already paid",
+    )
     cpi_indexed: bool = Field(
         default=True,
         description=(
@@ -133,7 +139,14 @@ class SpendingChange(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    age: float = Field(ge=18, le=120, description="Age when the change takes effect")
+    age: float = Field(
+        ge=18,
+        le=120,
+        description=(
+            "Age when the change takes effect. A change at or before current_age is "
+            "treated as already reflected in monthly_spending and is ignored."
+        ),
+    )
     multiplier: float = Field(
         ge=0,
         le=2,

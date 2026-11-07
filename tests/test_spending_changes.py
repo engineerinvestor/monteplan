@@ -77,3 +77,20 @@ def test_step_applies_to_other_spending_policies():
     cut = _run([SpendingChange(age=75, multiplier=0.5)], "percent_of_portfolio")
     assert _monthly_spending_at(cut, 70) == pytest.approx(_monthly_spending_at(base, 70))
     assert _monthly_spending_at(cut, 76) < _monthly_spending_at(base, 76)
+
+
+def test_change_at_or_before_current_age_is_ignored():
+    # monthly_spending is today's spending, so a change dated now or earlier is already
+    # in it and must not be applied again.
+    base = _run([])
+    past = _run([SpendingChange(age=60, multiplier=0.5), SpendingChange(age=64, multiplier=0.5)])
+    assert np.array_equal(base.wealth_time_series["p50"], past.wealth_time_series["p50"])
+    assert np.array_equal(base.spending_time_series["p50"], past.spending_time_series["p50"])
+
+
+def test_change_between_now_and_retirement_applies_from_retirement():
+    base = _run([])
+    cut = _run([SpendingChange(age=64.5, multiplier=0.75)])
+    assert _monthly_spending_at(cut, 66) == pytest.approx(
+        0.75 * _monthly_spending_at(base, 66), rel=1e-6
+    )
