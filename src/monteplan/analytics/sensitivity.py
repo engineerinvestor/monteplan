@@ -47,13 +47,18 @@ class SensitivityReport:
 
 @dataclass(frozen=True)
 class HeatmapResult:
-    """Result of a 2D sensitivity grid analysis."""
+    """Result of a 2D sensitivity grid analysis.
+
+    ``success_grid`` holds success percentages indexed ``[y_idx][x_idx]``. A grid point
+    whose parameters form an invalid plan (for example a retirement age at or past
+    ``end_age``), or whose simulation fails, is NaN rather than a misleading 0% or 100%.
+    """
 
     x_param_name: str
     y_param_name: str
     x_values: list[float]
     y_values: list[float]
-    success_grid: list[list[float]]  # [y_idx][x_idx]
+    success_grid: list[list[float]]  # [y_idx][x_idx]; NaN where invalid
     base_x_value: float
     base_y_value: float
     base_success: float
@@ -88,13 +93,32 @@ def _make_market_vol_setter(idx: int) -> _Setter:
     return setter
 
 
+def _plan_with(p: PlanConfig, **update: Any) -> PlanConfig:
+    """Copy a plan with updated fields, running validation.
+
+    ``model_copy(update=...)`` skips validators, so an invalid age combination would
+    reach ``simulate`` unchecked and derived fields would not be recomputed.
+    """
+    return PlanConfig.model_validate({**p.model_dump(), **update})
+
+
+def _retirement_age_setter(p: PlanConfig, val: float) -> PlanConfig:
+    new_age = int(round(val))
+    update: dict[str, Any] = {"retirement_age": new_age}
+    # income_end_age defaults to retirement_age; move it too unless it was set apart,
+    # or contributions would keep stopping at the original retirement age.
+    if p.income_end_age == p.retirement_age:
+        update["income_end_age"] = new_age
+    return _plan_with(p, **update)
+
+
 def _make_contribution_setter(idx: int) -> _Setter:
     def setter(p: PlanConfig, val: float) -> PlanConfig:
         new_accounts = list(p.accounts)
         new_accounts[idx] = new_accounts[idx].model_copy(
             update={"annual_contribution": max(0.0, val)}
         )
-        return p.model_copy(update={"accounts": new_accounts})
+        return _plan_with(p, accounts=new_accounts)
 
     return setter
 
@@ -164,18 +188,20 @@ def _build_param_registry(
 
     all_params["Monthly Spending"] = _ParamSpec(
         getter=lambda p: p.monthly_spending,
-        setter=lambda p, v: p.model_copy(update={"monthly_spending": v}),
+        setter=lambda p, v: _plan_with(p, monthly_spending=v),
         is_additive=False,
         target="plan",
     )
 
-    all_params["Retirement Age"] = _ParamSpec(
-        getter=lambda p: float(p.retirement_age),
-        setter=lambda p, v: p.model_copy(update={"retirement_age": int(round(v))}),
-        is_additive=True,
-        additive_delta=2.0,
-        target="plan",
-    )
+    # Moving a retirement age that is already in the past changes nothing.
+    if not plan.starts_retired:
+        all_params["Retirement Age"] = _ParamSpec(
+            getter=lambda p: float(p.retirement_age),
+            setter=_retirement_age_setter,
+            is_additive=True,
+            additive_delta=2.0,
+            target="plan",
+        )
 
     for i, acct in enumerate(plan.accounts):
         if acct.annual_contribution > 0:
@@ -342,9 +368,9 @@ def run_sensitivity(
             if direction.endswith("_fail"):
                 results_map[(param_name, direction.replace("_fail", ""))] = base_success
             else:
-                results_map[(param_name, direction)] = _run_one(
-                    j_plan, j_market, j_policies, j_sim
-                )
+                success = _run_one(j_plan, j_market, j_policies, j_sim)
+                # Sentinel: simulation failed, use base success
+                results_map[(param_name, direction)] = success if success >= 0 else base_success
     else:
         # Parallel execution
         with concurrent.futures.ProcessPoolExecutor(max_workers=max_workers) as executor:
@@ -457,36 +483,40 @@ def run_2d_sensitivity(
     base_result = simulate(plan, market, policies, base_sim)
     base_success = base_result.success_probability * 100
 
-    # Build all grid jobs
+    # Build all grid jobs; points whose parameters form an invalid plan stay NaN
+    grid: list[list[float]] = [[float("nan")] * x_steps for _ in range(y_steps)]
     jobs: list[tuple[int, int, PlanConfig, MarketAssumptions, PolicyBundle, SimulationConfig]] = []
     for yi, yv in enumerate(y_values):
         for xi, xv in enumerate(x_values):
             cur_plan = plan
             cur_market = market
             cur_policies = policies
-            # Apply x parameter
-            if x_spec.target == "plan":
-                cur_plan = x_spec.setter(cur_plan, xv)
-            elif x_spec.target == "policies":
-                cur_policies = x_spec.setter(cur_policies, xv)
-            else:
-                cur_market = x_spec.setter(cur_market, xv)
-            # Apply y parameter
-            if y_spec.target == "plan":
-                cur_plan = y_spec.setter(cur_plan, yv)
-            elif y_spec.target == "policies":
-                cur_policies = y_spec.setter(cur_policies, yv)
-            else:
-                cur_market = y_spec.setter(cur_market, yv)
+            try:
+                # Apply x parameter
+                if x_spec.target == "plan":
+                    cur_plan = x_spec.setter(cur_plan, xv)
+                elif x_spec.target == "policies":
+                    cur_policies = x_spec.setter(cur_policies, xv)
+                else:
+                    cur_market = x_spec.setter(cur_market, xv)
+                # Apply y parameter
+                if y_spec.target == "plan":
+                    cur_plan = y_spec.setter(cur_plan, yv)
+                elif y_spec.target == "policies":
+                    cur_policies = y_spec.setter(cur_policies, yv)
+                else:
+                    cur_market = y_spec.setter(cur_market, yv)
+            except ValueError:
+                continue
             jobs.append((yi, xi, cur_plan, cur_market, cur_policies, base_sim))
 
-    # Run all jobs
-    grid: list[list[float]] = [[0.0] * x_steps for _ in range(y_steps)]
+    def _cell(success: float) -> float:
+        return success * 100 if success >= 0 else float("nan")
 
+    # Run all jobs
     if max_workers == 1:
         for yi, xi, j_plan, j_market, j_policies, j_sim in jobs:
-            success = _run_one(j_plan, j_market, j_policies, j_sim)
-            grid[yi][xi] = max(success, 0.0) * 100
+            grid[yi][xi] = _cell(_run_one(j_plan, j_market, j_policies, j_sim))
     else:
         with concurrent.futures.ProcessPoolExecutor(max_workers=max_workers) as executor:
             future_to_idx: dict[concurrent.futures.Future[float], tuple[int, int]] = {}
@@ -496,8 +526,7 @@ def run_2d_sensitivity(
 
             for future in concurrent.futures.as_completed(future_to_idx):
                 yi, xi = future_to_idx[future]
-                success = future.result()
-                grid[yi][xi] = max(success, 0.0) * 100
+                grid[yi][xi] = _cell(future.result())
 
     return HeatmapResult(
         x_param_name=x_param,
