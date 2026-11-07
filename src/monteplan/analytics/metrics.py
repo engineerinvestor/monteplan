@@ -7,6 +7,17 @@ from dataclasses import dataclass
 import numpy as np
 
 
+def _first_retired_column(retirement_step: int, n_cols: int) -> int:
+    """Column of a wealth history where retirement checks start.
+
+    Column 0 is the starting balance, not a simulated value, so checks start no earlier
+    than column 1. A negative step (a plan that starts retired, computed by hand) is
+    treated as the start, and a step past the horizon checks the final column instead of
+    an empty slice, which ``np.all`` would report as success.
+    """
+    return min(max(retirement_step, 1), n_cols - 1)
+
+
 @dataclass(frozen=True)
 class SimulationMetrics:
     """Computed metrics from a simulation run."""
@@ -35,7 +46,8 @@ def compute_metrics(
     Returns:
         SimulationMetrics with success/failure statistics.
     """
-    retirement_wealth = wealth_history[:, retirement_step:]
+    start = _first_retired_column(retirement_step, wealth_history.shape[1])
+    retirement_wealth = wealth_history[:, start:]
 
     # Success = never ran out during retirement
     success_mask = np.all(retirement_wealth > 0, axis=1)
@@ -116,7 +128,7 @@ def spending_volatility(
     Returns:
         Dict with p50 and mean of spending volatility across paths.
     """
-    retirement_spending = spending_history[:, retirement_step:]
+    retirement_spending = spending_history[:, max(retirement_step, 0) :]
 
     # Month-over-month changes
     if retirement_spending.shape[1] < 2:
@@ -153,7 +165,8 @@ def ruin_by_age(
     """
     n_paths, n_time = wealth_history.shape
     # Check depletion at each step from retirement onward
-    retired_wealth = wealth_history[:, retirement_step:]
+    start = _first_retired_column(retirement_step, n_time)
+    retired_wealth = wealth_history[:, start:]
     depleted = retired_wealth <= 0  # (n_paths, n_retirement_steps)
     # Cumulative: once depleted, stays depleted
     cumulative_depleted = np.maximum.accumulate(depleted.astype(int), axis=1)
@@ -162,8 +175,8 @@ def ruin_by_age(
     # Ages for each step
     n_retirement_steps = retired_wealth.shape[1]
     ages = np.linspace(
-        current_age + retirement_step / 12.0,
-        current_age + (retirement_step + n_retirement_steps - 1) / 12.0,
+        current_age + start / 12.0,
+        current_age + (start + n_retirement_steps - 1) / 12.0,
         n_retirement_steps,
     )
     return ages, ruin_fractions

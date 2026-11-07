@@ -47,3 +47,22 @@ class TestTimeline:
         tl = Timeline.from_ages(60, 65, 70)
         assert tl.n_steps == 120
         assert tl.retirement_step == 60
+
+    def test_retirement_step_clamped_when_already_retired(self) -> None:
+        tl = Timeline.from_ages(67, 60, 95)
+        assert tl.retirement_step == 0
+        assert tl.income_end_step == 0
+        assert tl.is_retired(0)
+        assert not tl.has_income(0)
+
+    def test_income_end_step_for_working_retiree(self) -> None:
+        # Retired at 60, still earning until 64, simulated from 62.
+        tl = Timeline.from_ages(62, 60, 95, income_end_age=64)
+        assert tl.retirement_step == 0
+        assert tl.income_end_step == 24
+        assert tl.has_income(23)
+        assert not tl.has_income(24)
+
+    def test_retirement_step_clamped_to_horizon(self) -> None:
+        tl = Timeline.from_ages(60, 80, 70)
+        assert tl.retirement_step == tl.n_steps

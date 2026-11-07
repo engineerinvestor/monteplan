@@ -162,7 +162,14 @@ class PlanConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     current_age: int = Field(ge=18, le=100)
-    retirement_age: int = Field(ge=18, le=100)
+    retirement_age: int = Field(
+        ge=18,
+        le=100,
+        description=(
+            "Age when withdrawals begin. A value at or below current_age means the plan "
+            "starts in retirement: withdrawals begin in the first month."
+        ),
+    )
     end_age: int = Field(ge=18, le=120)
     accounts: list[AccountConfig] = Field(min_length=1)
     monthly_income: float = Field(default=0.0, ge=0)
@@ -191,15 +198,20 @@ class PlanConfig(BaseModel):
 
     @model_validator(mode="after")
     def _validate_ages(self) -> PlanConfig:
-        if self.retirement_age <= self.current_age:
-            raise ValueError("retirement_age must be greater than current_age")
         if self.end_age <= self.retirement_age:
             raise ValueError("end_age must be greater than retirement_age")
+        if self.end_age <= self.current_age:
+            raise ValueError("end_age must be greater than current_age")
         if self.income_end_age is None:
             self.income_end_age = self.retirement_age
         if self.income_end_age > self.end_age:
             raise ValueError("income_end_age must not exceed end_age")
         return self
+
+    @property
+    def starts_retired(self) -> bool:
+        """True when retirement_age is at or below current_age (withdrawals start at once)."""
+        return self.retirement_age <= self.current_age
 
 
 class AssetClass(BaseModel):

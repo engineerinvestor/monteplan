@@ -70,6 +70,20 @@ class SimulationResult:
     horizon is a much larger number than the same wealth in present terms. Reporting only
     the nominal figure invites it to be read as though it were real."""
 
+    @property
+    def retirement_step(self) -> int:
+        """Index of the first retired month in the time series (0 if the plan starts retired).
+
+        Use this rather than recomputing ``(retirement_age - current_age) * 12``, which is
+        negative for a plan that starts in retirement.
+        """
+        return Timeline.from_ages(
+            self.plan.current_age,
+            self.plan.retirement_age,
+            self.plan.end_age,
+            self.plan.income_end_age,
+        ).retirement_step
+
 
 def simulate(
     plan: PlanConfig,
@@ -491,8 +505,10 @@ def simulate(
         wealth_history[:, t + 1] = state.total_wealth
 
     # Compute results
-    # Success = portfolio never hit zero (check all retirement steps)
-    retirement_wealth = wealth_history[:, timeline.retirement_step :]
+    # Success = portfolio never hit zero (check all retirement steps). Column 0 is the
+    # starting balance, not a simulated value, so a plan that starts retired is judged
+    # from column 1.
+    retirement_wealth = wealth_history[:, max(timeline.retirement_step, 1) :]
     success_mask = np.all(retirement_wealth > 0, axis=1)
     success_probability = float(success_mask.mean())
 

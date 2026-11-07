@@ -15,8 +15,9 @@ class Timeline:
         end_age: End of simulation age in years.
         income_end_age: Age when earned income stops.
         n_steps: Total number of monthly steps.
-        retirement_step: Step index when retirement begins.
-        income_end_step: Step index when income stops.
+        retirement_step: Step index when retirement begins (0 when the plan starts
+            retired).
+        income_end_step: Step index when income stops (0 when it already has).
     """
 
     current_age: int
@@ -39,8 +40,11 @@ class Timeline:
         if income_end_age is None:
             income_end_age = retirement_age
         n_steps = (end_age - current_age) * 12
-        retirement_step = (retirement_age - current_age) * 12
-        income_end_step = (income_end_age - current_age) * 12
+        # An age at or below current_age is already past: clamp to step 0 so the plan
+        # starts retired (or without earned income) and slices such as
+        # wealth[:, retirement_step:] never wrap around to the end of the array.
+        retirement_step = min(max(0, (retirement_age - current_age) * 12), n_steps)
+        income_end_step = max(0, (income_end_age - current_age) * 12)
         return cls(
             current_age=current_age,
             retirement_age=retirement_age,

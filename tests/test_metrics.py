@@ -118,3 +118,33 @@ class TestRuinByAge:
         wealth = np.ones((10, 100)) * 1000
         ages, fracs = ruin_by_age(wealth, retirement_step=50, current_age=30)
         assert np.all(np.diff(ages) >= 0)
+
+    def test_negative_step_starts_at_current_age(self) -> None:
+        """A step computed by hand for a plan that starts retired is treated as the start."""
+        wealth = np.ones((10, 100)) * 1000
+        ages, fracs = ruin_by_age(wealth, retirement_step=-60, current_age=70)
+        assert len(ages) == 99
+        assert ages[0] == np.float64(70 + 1 / 12)
+
+
+class TestRetirementStepEdges:
+    def test_negative_step_checks_whole_run(self) -> None:
+        """A negative step must not wrap around to the last columns."""
+        wealth = np.ones((10, 100)) * 1000
+        wealth[:, 5] = 0  # early depletion, long before the last 60 columns
+        m = compute_metrics(wealth, retirement_step=-60)
+        assert m.success_probability == 0.0
+
+    def test_step_beyond_horizon_checks_final_column(self) -> None:
+        """An empty slice must not read as 100% success."""
+        wealth = np.ones((10, 100)) * 1000
+        wealth[:, -1] = 0
+        m = compute_metrics(wealth, retirement_step=500)
+        assert m.success_probability == 0.0
+
+    def test_input_balance_column_excluded_at_step_zero(self) -> None:
+        """Column 0 is the starting balance, not a simulated month."""
+        wealth = np.ones((10, 100)) * 1000
+        wealth[:, 0] = 0
+        m = compute_metrics(wealth, retirement_step=0)
+        assert m.success_probability == 1.0
